@@ -1,4 +1,6 @@
-# Data sources for use case 4.1: Air traffic delays
+# Part 1: Knowledge Model for air traffic delays (use case 4.1)
+
+## 1. Domain and data sources
 
 *All sources accessed 20 December 2026. ATFM = Air Traffic Flow Management: delay imposed before take-off by EUROCONTROL's Network Manager when demand exceeds airport or airspace capacity. It is only a subset of total delay.*
 
@@ -10,7 +12,7 @@
 | **S4** EUROCONTROL Data app API [6] | • Beta API: traffic, ATFM delay, punctuality, CO2<br>• Mainly per country per day | JSON REST API. No key needed in the examples; sparse documentation. | None found (to verify). |
 | **S5** U.S. BTS, TranStats and data.bts.gov [7, 8] | • *Reporting Carrier On-Time Performance*: **one row per flight**, US domestic flights of large carriers, 1987 onwards<br>• Airline, **tail number**, airports, scheduled and actual times, cancellations<br>• **Delay minutes per cause** (Air Carrier, Weather, NAS, Security, Late Aircraft) for each flight arriving 15+ min late, since 2003; reported by the airlines<br>• September 2026: 570,266 flights, 12 airlines, 353 airports | One ZIP per month (CSV about 260 MB plus a readme). Bulk download, no registration; a Socrata API is also available. About 6–7 weeks lag. | US government work, no copyright (17 U.S.C. §105); cite BTS. |
 
-## Summary
+### Summary
 
 - **Europe:** open data is aggregated **per airport (or country) per day**. Causes are given **only for ATFM delay**, and there is no airline or aircraft dimension. Flight-level delay causes exist (collected by CODA) but are **not public**.
 - **USA:** **flight-by-flight** data with delay causes, airline and aircraft, **publicly** downloadable.
@@ -22,10 +24,32 @@
     5. **Coverage:** US domestic flights from 1987 vs European airports from 2011–2024 onwards.
     6. **Terms of use:** unrestricted (BTS) vs attribution and non-commercial use (EUROCONTROL) vs no redistribution (ADRR).
 
-## Consequences for the Knowledge Model
+### Consequences for the Knowledge Model
 
 - **Focus on the USA.** Only BTS gives delay causes per flight. Tail numbers chain an aircraft's successive flights, so a "Late Aircraft" delay can be traced back to the flight where it started. This is the core propagation question, and the main reason to use a graph.
 - **Use our own identifiers.** Airports, airlines and causes get internal IDs. Source codes (IATA, ICAO, DOT ID; BTS, ATFM and IATA cause codes) are stored as properties or linked through mapping edges. European data can then be added later without changing the schema.
 - **Europe needs private data.** Comparable European data (flight-level, with causes) is only available through restricted access: CODA data under an agreement with EUROCONTROL, or an airline's own delay records. Its licence limits would have to be enforced through provenance and access control in the graph.
+
+## 2. Questions
+
+The questions use the BTS flight-level data (Q13 optionally adds the European layer). Propagation questions rely on a **derived edge** `PROPAGATED_TO {minutes}` between consecutive flights of the same aircraft. It is created when the later flight reports Late Aircraft minutes and the earlier flight arrived late. BTS does not record this link directly, and the minutes are reported by the airlines themselves.
+
+| # | Question | Type |
+|---|---|---|
+| Q1 | What were the scheduled and actual times, delay minutes and causes of flight AA1234 (ORD→DFW, 12 Sep 2026)? | Lookup |
+| Q2 | Which flights did aircraft N123AA fly on 12 Sep 2026, in order, and how late was each? | Lookup |
+| Q3 | For a flight with Late Aircraft delay, which earlier flight started the chain, and what was its cause? | Multi-hop |
+| Q4 | On a given day, how many delay minutes at airport B can be traced back to delays that started at airport A? | Multi-hop |
+| Q5 | Which delays starting at airport A propagated furthest (most later flights, most airports reached, most downstream minutes)? | Multi-hop |
+| Q6 | Which cause at hub A (carrier, weather, NAS, security) produces the longest propagation chains on average? | Multi-hop + aggregation |
+| Q7 | Through which airlines do delays mainly travel from A to B? | Multi-hop |
+| Q8 | Which airports amplify delay (pass on more propagated minutes than they receive), and which absorb it? | Multi-hop + aggregation |
+| Q9 | At airport A in Sep 2026, which airline has the highest share of delay minutes from its own (Air Carrier) causes? | Aggregation |
+| Q10 | Which routes have the highest average arrival delay, and on which is Late Aircraft the main cause? | Aggregation |
+| Q11 | Do delays on morning departures from A propagate further than delays on evening departures? | Temporal + multi-hop |
+| Q12 | Does delay carry over to the next day: how many first flights of the day start with Late Aircraft delay? | Temporal |
+| Q13 | *(optional, European layer)* What share of delay minutes falls under the ATC/network category at Frankfurt vs Atlanta? The answer is approximate, because it goes through the cause mapping. | Aggregation, cross-source |
+
+**When a graph helps.** **Lookups** (Q1–Q2) gain nothing from a graph: a table lookup does the same. **Multi-hop questions** (Q3–Q8) are the main case for a graph. A delay chain has an unknown number of steps, which SQL can only handle with recursive joins, whereas a graph answers it with a variable-length path query. The path itself is the explanation an LLM can cite. **Plain aggregations** (Q9–Q10) are tabular and gain nothing, unless they aggregate over paths (Q6, Q8). **Temporal questions** (Q11–Q12) use simple time filters and benefit only when combined with propagation paths.
 
 **References.** [1] eurocontrol.int/our-data · [2] EUROCONTROL, ADRR Terms of Use, April 2025 · [3] eurocontrol.int/Economics/DailyPunctuality-Airports.html · [4] ansperformance.eu/data · [5] ansperformance.eu/about/disclaimer · [6] data-app.eurocontrol.int/api · [7] transtats.bts.gov (Reporting Carrier On-Time Performance; OT_Delay) · [8] bts.gov, *Understanding the Reporting of Causes of Flight Delays and Cancellations*.

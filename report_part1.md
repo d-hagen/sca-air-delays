@@ -32,8 +32,6 @@
 
 ## 2. Questions
 
-The questions use the BTS flight-level data (Q13 optionally adds the European layer). Propagation questions rely on a **derived edge** `PROPAGATED_TO {minutes}` between consecutive flights of the same aircraft. It is created when the later flight reports Late Aircraft minutes and the earlier flight arrived late. BTS does not record this link directly, and the minutes are reported by the airlines themselves.
-
 | # | Question | Type |
 |---|---|---|
 | Q1 | What were the scheduled and actual times, delay minutes and causes of flight AA1234 (ORD→DFW, 12 Sep 2026)? | Lookup |
@@ -48,7 +46,6 @@ The questions use the BTS flight-level data (Q13 optionally adds the European la
 | Q10 | Which routes have the highest average arrival delay, and on which is Late Aircraft the main cause? | Aggregation |
 | Q11 | Do delays on morning departures from A propagate further than delays on evening departures? | Temporal + multi-hop |
 | Q12 | Does delay carry over to the next day: how many first flights of the day start with Late Aircraft delay? | Temporal |
-| Q13 | *(optional, European layer)* What share of delay minutes falls under the ATC/network category at Frankfurt vs Atlanta? The answer is approximate, because it goes through the cause mapping. | Aggregation, cross-source |
 
 **When a graph helps.** **Lookups** (Q1–Q2) gain nothing from a graph: a table lookup does the same. **Multi-hop questions** (Q3–Q8) are the main case for a graph. A delay chain has an unknown number of steps, which SQL can only handle with recursive joins, whereas a graph answers it with a variable-length path query. The path itself is the explanation an LLM can cite. **Plain aggregations** (Q9–Q10) are tabular and gain nothing, unless they aggregate over paths (Q6, Q8). **Temporal questions** (Q11–Q12) use simple time filters and benefit only when combined with propagation paths.
 

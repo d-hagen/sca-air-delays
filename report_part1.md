@@ -47,6 +47,14 @@
 | Q11 | Do delays on morning departures from A propagate further than delays on evening departures? | Temporal + multi-hop |
 | Q12 | Does delay carry over to the next day: how many first flights of the day start with Late Aircraft delay? | Temporal |
 
-**When a graph helps.** **Lookups** (Q1–Q2) gain nothing from a graph: a table lookup does the same. **Multi-hop questions** (Q3–Q8) are the main case for a graph. A delay chain has an unknown number of steps, which SQL can only handle with recursive joins, whereas a graph answers it with a variable-length path query. The path itself is the explanation an LLM can cite. **Plain aggregations** (Q9–Q10) are tabular and gain nothing, unless they aggregate over paths (Q6, Q8). **Temporal questions** (Q11–Q12) use simple time filters and benefit only when combined with propagation paths.
+**Why (or why not) a graph helps, per question type**
+
+- **Lookups (Q1–Q2): no benefit.** The answer is one row, or a few rows, of the BTS table, found by flight number or tail number. Nothing needs to be connected, so a normal table with an index is just as fast and simpler.
+- **Multi-hop (Q3–Q8): the main benefit.** The answer is a *chain* of flights flown by the same aircraft, and we do not know in advance how long the chain is (two flights or six).
+    - In a graph, every flight is already linked to the aircraft's next flight. The query simply follows these links until the chain ends.
+    - In a table, every step means joining the table with itself again. With an unknown number of steps this needs recursive SQL, which is slow and hard to write.
+    - The result is a path (flight → flight → airport) that shows *how* the answer was found. A user or an LLM can check it step by step.
+- **Aggregations (Q9–Q10): no benefit.** These count, sum or average over many flights, grouped by airline, airport or route. No chains are involved, and tables are built for exactly this. Q6 and Q8 are exceptions: they first follow chains (where the graph helps) and only then sum up.
+- **Temporal (Q11–Q12): small benefit.** Time is just a property (date, departure hour) used as a filter, which a table does equally well. The graph helps only when the time filter is combined with following chains: Q11 follows chains from morning vs evening departures, and Q12 follows the link from an aircraft's last flight of one day to its first flight of the next.
 
 **References.** [1] eurocontrol.int/our-data · [2] EUROCONTROL, ADRR Terms of Use, April 2025 · [3] eurocontrol.int/Economics/DailyPunctuality-Airports.html · [4] ansperformance.eu/data · [5] ansperformance.eu/about/disclaimer · [6] data-app.eurocontrol.int/api · [7] transtats.bts.gov (Reporting Carrier On-Time Performance; OT_Delay) · [8] bts.gov, *Understanding the Reporting of Causes of Flight Delays and Cancellations*.

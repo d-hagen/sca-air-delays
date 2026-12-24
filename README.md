@@ -109,7 +109,7 @@ The Flight ID is unique: in September 2026 none of the 570,266 flights share a k
 
 ### Delay causes
 
-Our own 5 categories are DelayCause nodes. BTS fields are mapped to them **in the load script**. The original field name (`source_code`) and the quality of the match (`match`) stay on each HAS_DELAY edge. HAS_DELAY edges exist only for flights arriving 15+ min late, because only those report causes; a missing edge means "not reported", not "0 minutes".
+We use **our own 5 cause categories** (DelayCause nodes) instead of the BTS fields, so that European codes (16 ATFM, about 80 IATA) can later be mapped to the same categories without changing the schema. The load script does the mapping; each HAS_DELAY edge keeps the original field (`source_code`) and how well it matches (`match`). Causes are only reported for flights arriving 15+ min late, so a missing edge means "not reported", not "0 minutes".
 
 | BTS delay field / cancellation code | Our DelayCause | Match |
 |---|---|---|

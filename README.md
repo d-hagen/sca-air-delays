@@ -68,14 +68,14 @@ All nodes get **our own internal ID**, built deterministically from the data, so
 
 | Node | Internal ID (example) | Main properties | From |
 |---|---|---|---|
-| **Flight** (one leg on one date) | carrier + flight no. + date + origin AirportID<br>`FL:AA-1234-2026-09-12-13930` | flight number; scheduled and actual departure/arrival (UTC); departure and arrival delay (min); departure hour; cancelled + cancellation cause; diverted | S5 |
-| **Aircraft** | carrier + tail number<br>`AC:AA-N123AA` | tail number | S5 |
+| **Flight** (one non-stop flight, takeoff to landing, on one date) | carrier + flight no. + date + origin AirportID<br>`FL:AA-1234-2026-09-12-13930` | flight number; scheduled and actual departure/arrival (UTC); departure and arrival delay (min); departure hour; cancelled + cancellation cause; diverted | S5 |
+| **Aircraft** | tail number<br>`AC:N123AA` | tail number | S5 |
 | **Airport** | DOT AirportID<br>`AP:13930` | IATA code, name, city, state, coordinates, time zone | S5, S6 |
 | **Airline** | carrier code<br>`AL:AA` | code, name | S5 |
 | **DelayCause** | own code<br>`DC:REA` | name, description (5 nodes, see below) | own |
 | **Source** | `SRC:bts_ontime_2025_01`, `SRC:rule_propagation_v1` | dataset or rule, publisher, file or method, URL, access date, licence, observed/derived | – |
 
-The Flight ID is unique: in September 2026 none of the 570,266 flights share a key. The origin is part of the key because one flight number can fly several legs a day. The DOT AirportID is used instead of the IATA code because airport codes can change or be reused [9].
+The Flight ID is unique: in September 2026 none of the 570,266 flights share a key. The origin is part of the key because one flight number can cover several non-stop flights a day (e.g. BWI→ATL→MCO). The Aircraft ID is the tail number alone: US registrations are unique, in September 2026 no tail number appears under two airlines, and the airline is already reached through the flight (OPERATED_BY). The DOT AirportID is used instead of the IATA code because airport codes can change or be reused [9].
 
 ### Edge types
 
@@ -85,19 +85,19 @@ The Flight ID is unique: in September 2026 none of the 570,266 flights share a k
 | OPERATED_BY | Flight → Airline | – | observed |
 | FLOWN_BY | Flight → Aircraft | – | observed |
 | HAS_DELAY | Flight → DelayCause | minutes, source_code, match | observed, mapped |
-| NEXT_LEG | Flight → Flight | turnaround (min) | derived |
+| NEXT_FLIGHT | Flight → Flight | turnaround (min) | derived |
 | PROPAGATED_TO | Flight → Flight | minutes, inbound_delay | derived |
 
-**NEXT_LEG** links each flight to the same aircraft's next flight.
+**NEXT_FLIGHT** links each flight to the same aircraft's next flight.
 
-- **Ordering by UTC.** BTS times are local, and the arrival has no date of its own [7], so the legs are ordered in UTC:
+- **Ordering by UTC.** BTS times are local, and the arrival has no date of its own [7], so the flights are ordered in UTC:
     - departure (UTC) = FlightDate + scheduled departure, converted with the origin's time zone (S6), + departure delay;
     - arrival (UTC) = departure (UTC) + actual elapsed time.
-- **Consistency check.** A link is only made if the next leg departs from the airport where the previous one landed.
+- **Consistency check.** A link is only made if the next flight departs from the airport where the previous one landed.
 - **No time cap.** Chains run across midnight; Q12 needs this.
-- **Excluded flights.** Flights without a tail number (607 in Sep 2026), cancelled flights and diverted flights get no NEXT_LEG, so they end a chain.
+- **Excluded flights.** Flights without a tail number (607 in Sep 2026), cancelled flights and diverted flights get no NEXT_FLIGHT, so they end a chain.
 
-**PROPAGATED_TO** is added on a NEXT_LEG A → B when A arrived late **and** B reports Late Aircraft delay (> 0).
+**PROPAGATED_TO** is added on a NEXT_FLIGHT A → B when A arrived late **and** B reports Late Aircraft delay (> 0).
 
 - `minutes` = B's Late Aircraft delay **as reported by the airline**.
 - `inbound_delay` = A's arrival delay.
@@ -124,7 +124,7 @@ Our own 5 categories are DelayCause nodes. BTS fields are mapped to them **in th
 Every node and edge carries a `source_id` pointing to a Source node:
 
 - **One Source node per loaded file:** 12 monthly BTS files, plus the Master Coordinate table.
-- **Derived elements** also carry `derived_by`, pointing to a rule Source node: `rule_next_leg_v1`, `rule_propagation_v1`, or `rule_cause_mapping_v1` (used on HAS_DELAY).
+- **Derived elements** also carry `derived_by`, pointing to a rule Source node: `rule_next_flight_v1`, `rule_propagation_v1`, or `rule_cause_mapping_v1` (used on HAS_DELAY).
 
 This separates **facts reported by BTS** from **our own inferences**. An answer (or an LLM, §6) can then cite the file and the rule behind each step, and changing a rule means re-deriving only the edges that carry it. The Source node also holds the licence, which matters if restricted data is added later.
 
